@@ -8,6 +8,7 @@ import { type EveMode, runHandshake } from "../game/handshake";
 import { G, P, crack, powMod } from "../game/small-dh";
 import { h, store } from "./dom";
 import { HexView } from "./hexview";
+import { type Message, Phone, bytes, letters } from "./phone";
 import { sfx } from "./sfx";
 
 type Kid = Node | string | null;
@@ -78,15 +79,20 @@ export const LESSONS: Lesson[] = [
       const msg = field("Ana's message", "Meet me at the north gate at 6");
       const res = result();
       const eve = eveBox();
-      const view = new HexView(new Uint8Array(16), { label: (i) => `${i * 16}`, editable: true, onChange: () => res.clear() });
+      const phone = new Phone("ANA", "BEN");
+      const view = new HexView(new Uint8Array(16), { label: (i) => `${i * 16}`, editable: true, onChange: () => (phone.hush(), res.clear()) });
       let sealed = new Uint8Array(0) as Uint8Array;
       const lock = () => {
         sealed = seal(key, ascii(msg.value));
         view.set(sealed);
+        phone.hush();
         res.clear();
         eve.say(`I see ${sealed.length} bytes that look like noise. I can count them, but I can't read them.`);
       };
-      const ben = () => {
+      const ben = async () => {
+        phone.hush();
+        res.say("neutral", "On its way to Ben…");
+        await phone.send({ from: "left", tokens: bytes(view.bytes), tone: "locked" });
         const pt = open(key, view.bytes);
         const edited = view.bytes.some((v, i) => v !== sealed[i]);
         if (pt) {
@@ -104,13 +110,16 @@ export const LESSONS: Lesson[] = [
         msg,
         h("p", { class: "dim" }, "This is what travels, locked with real AES-128-GCM. Click a byte and type two characters (0-9, a-f) to change it."),
         view.el,
+        phone.el,
         h(
           "div",
           { class: "row" },
-          btn("BEN OPENS IT", ben, ""),
+          btn("SEND IT TO BEN", () => void ben(), ""),
           btn("EVE GUESSES A KEY", () => (open(randomBytes(16), view.bytes), res.say("bad", "Wrong key, nothing opens. There are 2¹²⁸ possible keys, a number with 39 digits."))),
           btn("UNDO CHANGES", () => view.reset()),
           btn("SEND THE KEY TOO", () => {
+            phone.hush();
+            void phone.send({ from: "left", tokens: bytes(key), tone: "key" });
             eve.say(`Thanks for the key ${short(key)} Now I can read it as well: "${bytesToLatin1(open(key, sealed)!)}"`);
             res.say("bad", "Whoever sees the key can read everything. Ana needs another way to share it.");
             done(2);
@@ -190,6 +199,7 @@ export const LESSONS: Lesson[] = [
       const a = slider("Ana", 347);
       const b = slider("Ben", 612);
       const moved = new Set<string>();
+      const phone = new Phone("ANA", "BEN");
       const outA = h("div", {});
       const outB = h("div", {});
       const eve = eveBox();
@@ -208,10 +218,17 @@ export const LESSONS: Lesson[] = [
           render();
           if (moved.size === 2) done(0);
         });
+        // Let go of the slider, and both numbers cross on the string.
+        el.addEventListener("change", () => {
+          phone.hush();
+          void phone.send({ from: "left", tokens: letters(String(powMod(G, Number(a.value)))), tone: "key" });
+          void phone.send({ from: "right", tokens: letters(String(powMod(G, Number(b.value)))), tone: "key" });
+        });
       }
       render();
       return [
         h("div", { class: "pair" }, who("Ana", a, outA), who("Ben", b, outB)),
+        phone.el,
         eve.el,
         h(
           "div",
@@ -375,19 +392,24 @@ export const LESSONS: Lesson[] = [
       const pick = h("div", { class: "seg wrap", role: "group", "aria-label": "what Eve does" });
       const list = h("ol", { class: "steps" });
       const nextBtn = h("button", { class: "btn" }, "NEXT STEP ▸");
-      let steps: { dir: string; what: string; eve: string; tone?: "good" | "bad" }[] = [];
+      const phone = new Phone("BROWSER", "SHOP");
+      let steps: { dir: string; what: string; eve: string; tone?: "good" | "bad"; fly?: Message }[] = [];
       let shown = 0;
       const start = () => {
         const r = runHandshake(modes[mode][0]);
         const swap = modes[mode][0] !== "listens";
+        const hello = (b: Uint8Array) => ["hello", ...bytes(b.slice(0, 5))];
+        const noise = (b: Uint8Array) => bytes(b.slice(NONCE, NONCE + 14));
+        const eves = swap ? r.gotPub : null;
         steps = [
-          { dir: "browser → shop", what: `Hello. Here is my one-time public key: ${short(r.browserPub)}`, eve: swap ? "I keep it and send my own key to the shop." : "I can read this." },
-          { dir: "shop → browser", what: `Hello. Here is mine: ${short(r.gotPub)}`, eve: swap ? "That's my key. The shop's real one stayed with me." : "I can read this too, but two public keys don't give me the shared key." },
+          { dir: "browser → shop", what: `Hello. Here is my one-time public key: ${short(r.browserPub)}`, eve: swap ? "I keep it and send my own key to the shop." : "I can read this.", fly: { from: "left", tokens: hello(r.browserPub), tone: "key", after: eves ? { tokens: hello(eves), tone: "eve" } : undefined } },
+          { dir: "shop → browser", what: `Hello. Here is mine: ${short(r.gotPub)}`, eve: swap ? "That's my key. The shop's real one stayed with me." : "I can read this too, but two public keys don't give me the shared key.", fly: { from: "right", tokens: hello(r.sitePub), tone: "key", after: eves ? { tokens: hello(eves), tone: "eve" } : undefined } },
           { dir: "both sides", what: "Mix the keys (lesson 3). From here on, everything is locked with AES.", eve: swap ? "The browser shares a key with me. The shop does too." : "From now on I only see noise." },
           {
             dir: "shop → browser",
             what: `My certificate for ${r.cert.site}, signed by ${r.cert.issuer}, and my signature over both one-time keys.`,
             eve: !swap ? "Noise." : modes[mode][0] === "own-cert" ? "I wrote this certificate and signed it myself." : "I copied the shop's real certificate and its signature.",
+            fly: { from: "right", tokens: noise(seal(randomBytes(16), ascii(`certificate of ${r.cert.site}`))), tone: swap ? "eve" : "locked" },
           },
           r.accepted
             ? { dir: "browser checks", what: "Name, dates and signer are right, and the signature fits the keys I saw. This is the shop.", eve: "Noise.", tone: "good" }
@@ -395,7 +417,7 @@ export const LESSONS: Lesson[] = [
               ? { dir: "browser checks", what: `I don't know "${r.cert.issuer}". Anyone can write a certificate. I stop here.`, eve: "It hung up.", tone: "bad" }
               : { dir: "browser checks", what: "The certificate is real. But the shop signed other keys than the ones I saw, so somebody is in between. I stop here.", eve: "I can copy the certificate, but I can't sign with the shop's private key.", tone: "bad" },
           r.sealed
-            ? { dir: "browser → shop", what: `${r.request}   travels as ${short(r.sealed)}`, eve: r.eveReads ?? "Noise. I don't get the card number.", tone: "good" }
+            ? { dir: "browser → shop", what: `${r.request}   travels as ${short(r.sealed)}`, eve: r.eveReads ?? "Noise. I don't get the card number.", tone: "good", fly: { from: "left", tokens: noise(r.sealed), tone: "locked" } }
             : { dir: "browser", what: "Shows a warning page. The card number never left the computer.", eve: "I got nothing.", tone: "good" },
         ];
         shown = 0;
@@ -408,6 +430,8 @@ export const LESSONS: Lesson[] = [
       };
       const advance = () => {
         const s = steps[shown++];
+        phone.hush();
+        if (s.fly) void phone.send(s.fly);
         list.append(h("li", { class: s.tone ?? "" }, h("b", {}, s.dir), h("p", {}, s.what), h("p", { class: "eve-says" }, h("span", {}, "Eve: "), s.eve)));
         if (shown === steps.length) {
           nextBtn.hidden = true;
@@ -416,7 +440,7 @@ export const LESSONS: Lesson[] = [
       };
       nextBtn.addEventListener("click", advance);
       start();
-      return [h("p", { class: "dim" }, "What does Eve do?"), pick, list, h("div", { class: "row" }, nextBtn)];
+      return [h("p", { class: "dim" }, "What does Eve do?"), pick, phone.el, list, h("div", { class: "row" }, nextBtn)];
     },
   },
 ];

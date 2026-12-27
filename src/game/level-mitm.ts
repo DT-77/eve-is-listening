@@ -95,6 +95,8 @@ export function mountMitm(root: HTMLElement, ctx: LevelContext) {
     if (v.ok) {
       ctx.term.line(`HQ → device: sealed order, ${server.order!.length} bytes (AES-128-GCM)`, "dim");
       ctx.sound("ok");
+      wire.classList.add("fresh"); // both lines draw themselves once
+      setTimeout(() => wire.classList.remove("fresh"), 1200);
     } else ctx.penalize(10, "they noticed the key and hung up");
     render();
   }

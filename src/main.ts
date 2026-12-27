@@ -4,11 +4,13 @@ import { TIERS, TIER_ORDER, type Tier, type TierId, isTierId } from "./game/tier
 import type { LevelDef } from "./game/types";
 import { Coach, type CoachStep } from "./ui/coach";
 import { fmtTime, h, store } from "./ui/dom";
+import { hero } from "./ui/hero";
 import { LESSONS, lessons, lessonsDone } from "./ui/lessons";
 import { primer } from "./ui/primer";
 import { sfx } from "./ui/sfx";
 import { Terminal } from "./ui/terminal";
 import { Countdown } from "./ui/timer";
+import { hasPicture, vignette } from "./ui/vignette";
 import { xorCalc } from "./ui/xorcalc";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -79,6 +81,8 @@ function showTitle() {
   const tierRow = h("div", { class: "tier-row", role: "radiogroup", "aria-label": "difficulty" });
   const tierInfo = h("p", { class: "tier-info" });
 
+  const pictures = LEVELS.map((lv) => (hasPicture(lv.id) ? vignette(lv.id) : null));
+
   const renderTiers = () => {
     tierRow.replaceChildren(
       ...TIER_ORDER.map((id) =>
@@ -111,9 +115,11 @@ function showTitle() {
             : fuse === null
               ? "no clock · coached"
               : `${fmtTime(fuse)} fuse`;
+        const picture = pictures[i];
         return h(
           "button",
-          { class: "level-card", onclick: () => startLevel(i) },
+          { class: "level-card", onclick: () => startLevel(i), onpointerenter: picture?.play, onfocus: picture?.play },
+          picture?.el ?? null,
           h("span", { class: "level-code" }, lv.code),
           h("span", { class: "level-title" }, lv.title),
           h("span", { class: "level-attack" }, lv.attack),
@@ -128,8 +134,9 @@ function showTitle() {
     h(
       "main",
       { class: "title-screen" },
-      h("h1", { class: "logo", "data-text": "EVE IS LISTENING" }, "EVE IS LISTENING"),
+      h("h1", { class: "logo" }, "EVE IS LISTENING"),
       h("p", { class: "tagline" }, "First learn what keeps her out. Then play Eve."),
+      hero(),
       h(
         "p",
         { class: "story" },

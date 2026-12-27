@@ -2,7 +2,7 @@
 
 Ana and Ben want to talk in private, and Eve hears every word. **First you learn what keeps her out. Then you play Eve.**
 
-![Level 4: every key that two sides send each other passes through you](docs/level-4.jpg)
+![Ana and Ben talk through two tin cans on a string. Eve has tied a third can to it. She reads the open message, but hears only noise when it is locked](docs/telephone.gif)
 
 ## Learn: six short lessons
 
@@ -18,6 +18,8 @@ Ana and Ben want to talk in private, and Eve hears every word. **First you learn
 ## Attack: four levels
 
 Each system uses real encryption, and each one uses it wrong.
+
+![Level 4: every key that two sides send each other passes through you](docs/level-4.jpg)
 
 | Level | The mistake | Your attack |
 |---|---|---|
@@ -41,7 +43,7 @@ npm run dev
 
 ## Good to know
 
-- **The encryption is real.** AES, SHA-2, X25519 and Ed25519 are written from scratch here, and the tests compare them with the ones in Node.js.
+- **The encryption is real**, also on the string. AES, SHA-2, X25519 and Ed25519 are written from scratch here, and the tests compare them with the ones in Node.js.
 - **It's for learning.** Never protect real secrets with this code. It hasn't been reviewed, and it isn't safe against timing attacks.
 - **It stays on your computer.** No account and no tracking. Your progress is saved in your own browser.
 
